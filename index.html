@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>/main v2.1 – RT Мессенджер + Админка (Исправлено)</title>
+  <title>/main v2.3 – RT Мессенджер (Полный фикс)</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
@@ -95,9 +95,8 @@
   </style>
 </head>
 <body>
-  <!-- Экран входа и приложение (без изменений) -->
   <div id="login-screen">
-    <h1>/main <span style="font-size:16px;">v2.1 RT</span></h1>
+    <h1>/main <span style="font-size:16px;">v2.3 RT</span></h1>
     <p>Введите ключ доступа</p>
     <input type="text" id="key-input" placeholder="" autofocus>
     <button id="login-btn">Войти</button>
@@ -109,7 +108,7 @@
       <div class="header-left">
         <div class="logo" id="logoBtn">
           <i class="fas fa-comment-dots"></i> /main
-          <span class="version-badge">v2.1 RT</span>
+          <span class="version-badge">v2.3 RT</span>
         </div>
         <div class="tabs">
           <span class="tab active" data-tab="home">Главная</span>
@@ -126,7 +125,7 @@
     <div class="main-layout" id="homeTab">
       <div class="home-tab active">
         <h2>Добро пожаловать в /main</h2>
-        <p style="color:var(--accent);">Мессенджер работает. Исправлены все ошибки.</p>
+        <p style="color:var(--accent);">Мессенджер работает. Сообщения и чаты отображаются корректно.</p>
       </div>
     </div>
 
@@ -148,7 +147,7 @@
     </div>
   </div>
 
-  <!-- Модальные окна (без изменений) -->
+  <!-- Модальные окна без изменений -->
   <div class="modal-overlay" id="adminModal"><div class="modal"><button class="close-btn" id="closeAdminModal">&times;</button><h3>Управление доступом</h3><div class="action-row" id="adminActions"></div></div></div>
   <div class="modal-overlay" id="grantModal"><div class="modal"><button class="close-btn" id="closeGrantModal">&times;</button><h3>Выдать доступ</h3><label>Юзернейм</label><input type="text" id="newUsername"><label>Имя</label><input type="text" id="newFirstName"><label>Фамилия</label><input type="text" id="newLastName"><div id="generatedKeyArea"></div><button class="btn-primary" id="addUserBtn">Добавить</button></div></div>
   <div class="modal-overlay" id="revokeModal"><div class="modal"><button class="close-btn" id="closeRevokeModal">&times;</button><h3>Удалить доступ</h3><select id="revokeSelect"></select><button class="btn-primary danger" id="confirmRevokeBtn">Удалить</button></div></div>
@@ -208,7 +207,15 @@
         db.ref('logs').push({ time: new Date().toLocaleString(), user: currentUser.username, action, details }).catch(()=>{});
       }
 
-      // Загрузка пользователей и групп в реальном времени
+      // 🔁 Преобразует объект сообщений из Firebase в массив с ключами
+      function messagesSnapshotToArray(snapshotVal) {
+        if (!snapshotVal || typeof snapshotVal !== 'object') return [];
+        return Object.entries(snapshotVal)
+          .sort(([a], [b]) => a.localeCompare(b)) // лексикографический порядок = хронология
+          .map(([key, msg]) => ({ key, ...msg }));
+      }
+
+      // Загрузка пользователей и групп
       function loadUsersAndGroups(callback) {
         db.ref('users').on('value', snapshot => {
           usersCache = snapshot.val() || {};
@@ -218,17 +225,20 @@
             if (callback) callback();
           });
         });
+        db.ref('messages').on('value', () => {
+          if (currentUser) refreshDialogsCache().then(() => renderChatList());
+        });
       }
 
-      // Обновление кэша диалогов
+      // Построение кэша диалогов
       async function refreshDialogsCache() {
         allDialogsCache.clear();
         try {
           const msgsSnap = await db.ref('messages').once('value');
           const allMessages = msgsSnap.val() || {};
           for (const chatId in allMessages) {
-            const msgs = allMessages[chatId];
-            if (!Array.isArray(msgs) || msgs.length === 0) continue;
+            const msgsArray = messagesSnapshotToArray(allMessages[chatId]);
+            if (msgsArray.length === 0) continue;
             if (chatId.startsWith('group_')) {
               const gid = chatId.split('_')[1];
               const group = groupsCache.find(g => g.id === gid);
@@ -249,7 +259,7 @@
         } catch (e) {}
       }
 
-      // Рендер списка чатов
+      // Список чатов
       async function renderChatList(filter = '') {
         if (!currentUser) return;
         await refreshDialogsCache();
@@ -314,7 +324,6 @@
             header.innerHTML = `<div class="chat-user-avatar">${initials}</div><span>${u.firstName} ${u.lastName} (@${u.username})</span>`;
           }
         } else {
-          // Загружаем группу напрямую, если её ещё нет в кэше
           let group = groupsCache.find(g => g.id === chat.id);
           if (!group) {
             const snap = await db.ref(`groups/${chat.id}`).once('value');
@@ -339,49 +348,52 @@
         }, 0);
       }
 
+      // Подписка на сообщения в реальном времени
       function subscribeToChatMessages(chat) {
         const chatId = chat.type === 'group' ? `group_${chat.id}` : getChatId('user', currentUser.id, chat.id);
         const chatRef = db.ref(`messages/${chatId}`);
         unsubscribeMessages = chatRef.on('value', (snapshot) => {
-          const msgs = snapshot && snapshot.val ? snapshot.val() : [];
-          renderChatMessages(msgs || [], chatId);
+          const msgsArray = messagesSnapshotToArray(snapshot.val());
+          renderChatMessages(msgsArray, chatId);
         }, (error) => {
           console.error('Ошибка подписки на сообщения:', error);
         });
       }
 
+      // Рендер сообщений (теперь всегда массив)
       function renderChatMessages(msgs, chatId) {
         const container = document.getElementById('chatMessages');
         if (!selectedChat) { container.innerHTML = '<div class="empty-chat">Выберите чат</div>'; return; }
-        if (!Array.isArray(msgs) || msgs.length === 0) {
+        if (!msgs.length) {
           container.innerHTML = '<div class="empty-chat">Нет сообщений</div>';
           return;
         }
-        container.innerHTML = msgs.map((msg, i) => {
+        container.innerHTML = msgs.map(msg => {
           if (msg.system) {
             return `<div class="message system">${msg.text}<div class="msg-time">${msg.time}</div></div>`;
           }
           const isMine = msg.from === currentUser.id;
-          return `<div class="message ${isMine ? 'mine' : ''}" data-index="${i}">
+          return `<div class="message ${isMine ? 'mine' : ''}" data-firebase-key="${msg.key}">
             ${msg.text}
             <div class="msg-time">${msg.time}</div>
-            ${renderReactions(msg, chatId, i)}
+            ${renderReactions(msg, chatId, msg.key)}
             <div style="position:relative; display:inline-block; margin-left:4px;">
-              <button class="add-reaction-btn" data-chat="${chatId}" data-index="${i}">+</button>
-              <div class="emoji-picker" id="picker-${i}">
+              <button class="add-reaction-btn" data-chat="${chatId}" data-key="${msg.key}">+</button>
+              <div class="emoji-picker" id="picker-${msg.key}">
                 ${EMOJIS.map(e => `<button data-emoji="${e}">${e}</button>`).join('')}
               </div>
             </div>
           </div>`;
         }).join('');
         container.scrollTop = container.scrollHeight;
+        // Обработчики реакций
         container.querySelectorAll('.reaction-btn').forEach(btn => {
-          btn.addEventListener('click', () => toggleReaction(btn.dataset.chat, parseInt(btn.dataset.index), btn.dataset.emoji));
+          btn.addEventListener('click', () => toggleReaction(btn.dataset.chat, btn.dataset.key, btn.dataset.emoji));
         });
         container.querySelectorAll('.add-reaction-btn').forEach(btn => {
           btn.addEventListener('click', (e) => {
             e.stopPropagation();
-            document.getElementById(`picker-${btn.dataset.index}`).classList.toggle('show');
+            document.getElementById(`picker-${btn.dataset.key}`).classList.toggle('show');
           });
         });
         container.querySelectorAll('.emoji-picker button').forEach(btn => {
@@ -389,21 +401,23 @@
             e.stopPropagation();
             const picker = btn.closest('.emoji-picker');
             const addBtn = picker.previousElementSibling;
-            toggleReaction(addBtn.dataset.chat, parseInt(addBtn.dataset.index), btn.dataset.emoji);
+            toggleReaction(addBtn.dataset.chat, addBtn.dataset.key, btn.dataset.emoji);
             picker.classList.remove('show');
           });
         });
+        // Обработчик для удаления своих сообщений
         container.querySelectorAll('.message.mine').forEach(el => {
           el.addEventListener('click', function(e) {
             if (e.target.closest('.reaction-btn') || e.target.closest('.add-reaction-btn') || e.target.closest('.emoji-picker')) return;
-            deleteMsgTarget = { chat: selectedChat, index: parseInt(this.dataset.index) };
+            deleteMsgTarget = { chat: selectedChat, key: this.dataset.firebaseKey };
             document.getElementById('deleteMsgModal').classList.add('show');
           });
         });
       }
 
-      async function toggleReaction(chatId, msgIndex, emoji) {
-        const ref = db.ref(`messages/${chatId}/${msgIndex}/reactions/${emoji}`);
+      // Реакции (по ключу сообщения)
+      async function toggleReaction(chatId, msgKey, emoji) {
+        const ref = db.ref(`messages/${chatId}/${msgKey}/reactions/${emoji}`);
         try {
           const snap = await ref.once('value');
           let users = snap.val() || [];
@@ -415,11 +429,11 @@
         } catch (e) { console.error(e); }
       }
 
-      function renderReactions(msg, chatId, i) {
+      function renderReactions(msg, chatId, msgKey) {
         if (!msg.reactions || Object.keys(msg.reactions).length === 0) return '';
         return `<div class="reactions">${Object.entries(msg.reactions).map(([emoji, users]) => {
           const active = (users || []).includes(currentUser.id) ? 'active' : '';
-          return `<button class="reaction-btn ${active}" data-emoji="${emoji}" data-chat="${chatId}" data-index="${i}">${emoji} ${(users||[]).length}</button>`;
+          return `<button class="reaction-btn ${active}" data-emoji="${emoji}" data-chat="${chatId}" data-key="${msgKey}">${emoji} ${(users||[]).length}</button>`;
         }).join('')}</div>`;
       }
 
@@ -451,21 +465,20 @@
         input.focus();
       }
 
-      // Удаление сообщения
-      async function deleteMessage(chat, index) {
+      // Удаление сообщения по ключу
+      async function deleteMessage(chat, msgKey) {
         const chatId = chat.type === 'group' ? `group_${chat.id}` : getChatId('user', currentUser.id, chat.id);
-        const ref = db.ref(`messages/${chatId}`);
+        const msgRef = db.ref(`messages/${chatId}/${msgKey}`);
         try {
-          const snap = await ref.once('value');
-          const msgs = snap.val() || [];
-          if (msgs[index] && msgs[index].from === currentUser.id) {
-            msgs.splice(index, 1);
-            await ref.set(msgs);
+          const snap = await msgRef.once('value');
+          if (snap.exists() && snap.val().from === currentUser.id) {
+            await msgRef.remove();
             addLog('Удаление сообщения', chatId);
           }
         } catch (e) { console.error(e); }
       }
 
+      // Удаление чата целиком
       async function deleteChat(chat) {
         const chatId = chat.type === 'group' ? `group_${chat.id}` : getChatId('user', currentUser.id, chat.id);
         try {
@@ -482,7 +495,7 @@
         } catch (e) { console.error(e); }
       }
 
-      // Группы
+      // Группы (используют sendMessage, который пишет объект)
       async function createGroup(name, participantIds) {
         try {
           const newGroupRef = db.ref('groups').push();
@@ -494,7 +507,6 @@
             createdAt: new Date().toISOString()
           };
           await newGroupRef.set(group);
-          // Сразу добавляем в кэш, чтобы отобразить
           groupsCache.push(group);
           sendMessage({ type: 'group', id: group.id }, `${currentUser.firstName} ${currentUser.lastName} создал(а) группу`, true);
           addLog('Создание группы', name);
@@ -572,7 +584,7 @@
         } catch (e) { console.error(e); }
       }
 
-      // Админка
+      // Админ-панель (полный функционал)
       document.getElementById('logoBtn').addEventListener('click', () => {
         if (currentUser.key !== ADMIN_KEY) return;
         document.getElementById('adminActions').innerHTML = `
@@ -699,7 +711,8 @@
           const msgs = snap.val() || {};
           let msgCount = 0;
           for (const k in msgs) {
-            if (Array.isArray(msgs[k])) msgCount += msgs[k].length;
+            const arr = messagesSnapshotToArray(msgs[k]);
+            msgCount += arr.length;
           }
           content.innerHTML = `<p>Пользователей: ${userCount}</p><p>Сообщений: ${msgCount}</p><p>Групп: ${groupsCache.length}</p>`;
         }).catch(e => content.innerHTML = '<p>Ошибка загрузки</p>');
@@ -823,10 +836,10 @@
         });
       });
 
-      // Удаление сообщения
+      // Удаление сообщения (по ключу)
       document.getElementById('confirmDeleteMsgBtn').addEventListener('click', async () => {
         if (!deleteMsgTarget) return;
-        await deleteMessage(deleteMsgTarget.chat, deleteMsgTarget.index);
+        await deleteMessage(deleteMsgTarget.chat, deleteMsgTarget.key);
         deleteMsgTarget = null;
         document.getElementById('deleteMsgModal').classList.remove('show');
         showToast('Сообщение удалено');
