@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>/main v2.0 – RT Мессенджер + Админка</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+  <style>
+    :root {
+      --bg: #1a1a1a;
+      --card: #2a2a2a;
+      --text: #eaeaea;
+      --border: #3a3a3a;
+      --shadow: rgba(0,0,0,0.4);
+      --hover: #333;
+      --accent: #a0a0a0;
+      --input-bg: #222;
+      --header-bg: #242424;
+      --logo-color: #cccccc;
+      --msg-mine: #3a3a3a;
+      --msg-theirs: #2e2e2e;
+      --toast-bg: #444;
+    }
+    [data-theme="light"] {
+      --bg: #f0f0f0;
+      --card: #ffffff;
+      --text: #1e1e1e;
+      --border: #d0d0d0;
+      --shadow: rgba(0,0,0,0.08);
+      --hover: #e8e8e8;
+      --accent: #7a7a7a;
+      --input-bg: #fafafa;
+      --header-bg: #f8f8f8;
+      --logo-color: #3a3a3a;
+      --msg-mine: #d4d4d4;
+      --msg-theirs: #eaeaea;
+      --toast-bg: #2c2c2c;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',Roboto,system-ui,sans-serif; transition: background 0.2s, color 0.2s, border-color 0.2s; }
+    body { background:var(--bg); color:var(--text); height:100vh; display:flex; justify-content:center; align-items:center; overflow:hidden; }
+    #login-screen { background:var(--card); padding:40px 32px; border-radius:24px; box-shadow:0 12px 40px var(--shadow); width:360px; text-align:center; }
+    #login-screen h1 { font-weight:300; letter-spacing:2px; font-size:28px; margin-bottom:8px; color:var(--text); }
+    #login-screen p { color:var(--accent); margin-bottom:24px; font-size:14px; }
+    #login-screen input { width:100%; padding:14px 16px; border:1px solid var(--border); border-radius:12px; background:var(--input-bg); color:var(--text); font-size:16px; outline:none; }
+    #login-screen button { width:100%; margin-top:16px; padding:14px; background:#2c2c2c; color:white; border:none; border-radius:12px; font-size:16px; font-weight:500; cursor:pointer; }
+    #login-screen button:hover { background:#444; }
+    #login-error { color:#c0392b; font-size:13px; margin-top:12px; min-height:20px; }
+
+    #app { display:none; width:100vw; height:100vh; flex-direction:column; background:var(--bg); }
+    .header { background:var(--header-bg); border-bottom:1px solid var(--border); padding:0 24px; height:64px; display:flex; align-items:center; justify-content:space-between; flex-shrink:0; box-shadow:0 2px 8px var(--shadow); }
+    .header-left { display:flex; align-items:center; gap:20px; }
+    .logo { display:flex; align-items:center; gap:8px; font-size:18px; font-weight:600; color:var(--text); letter-spacing:0.3px; user-select:none; padding:6px 10px; border-radius:8px; }
+    .logo i { font-size:18px; color:var(--accent); }
+    .logo.clickable { cursor:pointer; }
+    .logo.clickable:hover { background:var(--hover); }
+    .version-badge { font-size:10px; font-weight:500; color:var(--accent); border:1px solid var(--border); padding:1px 6px; border-radius:10px; margin-left:2px; }
+    .tabs { display:flex; gap:8px; }
+    .tab { padding:8px 16px; border-radius:20px; font-size:14px; font-weight:500; color:var(--accent); cursor:pointer; background:transparent; }
+    .tab.active { background:var(--card); color:var(--text); box-shadow:0 2px 6px var(--shadow); }
+    .header-right { display:flex; align-items:center; gap:16px; }
+    .icon-btn { background:transparent; border:none; color:var(--text); font-size:18px; cursor:pointer; padding:8px; border-radius:50%; width:40px; height:40px; display:flex; align-items:center; justify-content:center; }
+    .icon-btn:hover { background:var(--hover); }
+    .profile-icon { background:var(--card); border:1px solid var(--border); border-radius:50%; width:40px; height:40px; display:flex; align-items:center; justify-content:center; font-size:18px; color:var(--text); cursor:pointer; }
+    .profile-icon:hover { background:var(--hover); }
+
+    .main-layout { display:flex; flex:1; overflow:hidden; }
+    .contacts-panel { width:300px; border-right:1px solid var(--border); background:var(--card); display:flex; flex-direction:column; flex-shrink:0; }
+    .search-bar { margin:12px 16px; background:var(--input-bg); border:1px solid var(--border); border-radius:10px; padding:8px 14px; display:flex; align-items:center; gap:10px; }
+    .search-bar input { background:transparent; border:none; outline:none; color:var(--text); font-size:14px; flex:1; }
+    .contact-list { flex:1; overflow-y:auto; padding:4px 8px 16px; }
+    .contact-item { display:flex; align-items:center; gap:14px; padding:10px 14px; border-radius:12px; cursor:pointer; transition:0.15s; margin-bottom:2px; position:relative; }
+    .contact-item:hover { background:var(--hover); }
+    .contact-item.active { background:var(--hover); border-left:3px solid var(--accent); }
+    .avatar { width:40px; height:40px; border-radius:50%; background:var(--accent); color:white; display:flex; align-items:center; justify-content:center; font-weight:600; font-size:16px; flex-shrink:0; text-transform:uppercase; }
+    .contact-info { flex:1; min-width:0; }
+    .contact-name { font-weight:500; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .contact-username { font-size:12px; color:var(--accent); }
+    .contact-badge { font-size:11px; background:var(--hover); padding:2px 10px; border-radius:12px; color:var(--text); }
+    .delete-chat-btn { position:absolute; right:8px; top:50%; transform:translateY(-50%); background:transparent; border:none; color:var(--accent); cursor:pointer; font-size:14px; opacity:0; transition:opacity 0.15s; }
+    .contact-item:hover .delete-chat-btn { opacity:1; }
+    .new-chat-btn, .create-group-btn { margin:4px 16px; padding:10px; border:1px dashed var(--border); border-radius:10px; cursor:pointer; text-align:center; font-size:14px; color:var(--accent); }
+    .new-chat-btn:hover, .create-group-btn:hover { background:var(--hover); }
+
+    .chat-panel { flex:1; display:flex; flex-direction:column; background:var(--bg); }
+    .chat-header { padding:16px 24px; border-bottom:1px solid var(--border); background:var(--card); font-weight:500; font-size:18px; display:flex; align-items:center; gap:12px; }
+    .chat-messages { flex:1; padding:20px 24px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; }
+    .message { max-width:70%; padding:10px 16px; border-radius:18px; background:var(--msg-theirs); color:var(--text); align-self:flex-start; word-break:break-word; font-size:15px; line-height:1.4; position:relative; }
+    .message.mine { background:var(--msg-mine); align-self:flex-end; }
+    .message .msg-time { font-size:10px; color:var(--accent); margin-top:4px; text-align:right; }
+    .message.system { max-width:80%; align-self:center; background:transparent; color:var(--accent); font-style:italic; text-align:center; font-size:13px; }
+    .reactions { display:flex; gap:4px; margin-top:4px; flex-wrap:wrap; }
+    .reaction-btn { background:var(--hover); border:none; border-radius:12px; padding:2px 8px; font-size:14px; cursor:pointer; display:flex; align-items:center; gap:4px; color:var(--text); }
+    .reaction-btn.active { background:var(--accent); color:white; }
+    .add-reaction-btn { background:transparent; border:1px dashed var(--border); border-radius:50%; width:24px; height:24px; display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:14px; color:var(--accent); }
+    .emoji-picker { position:absolute; bottom:30px; right:0; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:8px; display:none; gap:4px; z-index:10; box-shadow:0 4px 12px var(--shadow); }
+    .emoji-picker.show { display:flex; }
+    .emoji-picker button { background:transparent; border:none; font-size:20px; cursor:pointer; padding:4px; border-radius:8px; }
+
+    .chat-input-area { padding:16px 24px; background:var(--card); border-top:1px solid var(--border); display:flex; gap:12px; }
+    .chat-input-area input { flex:1; padding:12px 16px; border:1px solid var(--border); border-radius:24px; background:var(--input-bg); color:var(--text); font-size:15px; outline:none; }
+    .chat-input-area button { background:#2c2c2c; color:white; border:none; border-radius:50%; width:48px; height:48px; font-size:18px; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+    .empty-chat { flex:1; display:flex; align-items:center; justify-content:center; color:var(--accent); font-size:16px; }
+
+    .home-tab { display:none; flex:1; padding:40px; overflow-y:auto; }
+    .home-tab.active { display:block; }
+    .modal-overlay { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.4); backdrop-filter:blur(4px); justify-content:center; align-items:center; z-index:1000; opacity:0; transition:opacity 0.25s; }
+    .modal-overlay.show { display:flex; opacity:1; }
+    .modal { background:var(--card); border-radius:24px; padding:32px 36px; max-width:520px; width:90%; box-shadow:0 20px 60px rgba(0,0,0,0.3); position:relative; max-height:90vh; overflow-y:auto; transform:scale(0.95); transition:transform 0.25s; }
+    .modal-overlay.show .modal { transform:scale(1); }
+    .modal h3 { font-weight:400; font-size:24px; margin-bottom:20px; }
+    .modal .close-btn { position:absolute; top:16px; right:20px; font-size:24px; cursor:pointer; color:var(--accent); background:none; border:none; }
+    .modal label { display:block; margin:14px 0 6px; font-size:14px; font-weight:500; }
+    .modal input, .modal select { width:100%; padding:12px 14px; border:1px solid var(--border); border-radius:10px; background:var(--input-bg); color:var(--text); font-size:15px; outline:none; }
+    .modal .btn-primary { margin-top:20px; width:100%; padding:14px; background:#2c2c2c; color:white; border:none; border-radius:12px; font-size:16px; font-weight:500; cursor:pointer; }
+    .action-row { display:flex; gap:12px; margin-top:12px; flex-wrap:wrap; }
+    .action-row button { flex:1; min-width:100px; padding:10px; border-radius:10px; border:1px solid var(--border); background:transparent; color:var(--text); cursor:pointer; }
+    .danger { color:#c0392b; border-color:#c0392b; }
+    .toast-container { position:fixed; bottom:20px; right:20px; z-index:2000; display:flex; flex-direction:column; gap:8px; }
+    .toast { background:var(--toast-bg); color:white; padding:12px 20px; border-radius:12px; box-shadow:0 8px 24px rgba(0,0,0,0.25); font-size:14px; transform:translateX(120%); transition:transform 0.3s; max-width:300px; }
+    .toast.show { transform:translateX(0); }
+
+    .generated-key-card { margin-top:20px; background:var(--hover); border:1px solid var(--border); border-radius:16px; padding:20px; text-align:center; box-shadow:0 8px 20px rgba(0,0,0,0.3); animation: fadeInUp 0.3s ease; }
+    .generated-key-card .key-value { font-family:'Courier New',monospace; font-size:22px; letter-spacing:3px; color:var(--text); background:var(--input-bg); padding:12px; border-radius:10px; margin-bottom:16px; word-break:break-all; border:1px solid var(--border); }
+    .generated-key-card .copy-btn { background:var(--hover); color:var(--text); border:1px solid var(--border); padding:10px 24px; border-radius:20px; font-weight:500; font-size:14px; cursor:pointer; transition:0.2s; display:inline-flex; align-items:center; gap:6px; }
+    @keyframes fadeInUp { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+  </style>
+</head>
+<body>
+
+<div id="login-screen">
+  <h1>/main <span style="font-size:16px;">v2.0 RT</span></h1>
+  <p>Введите ключ доступа</p>
+  <input type="text" id="key-input" placeholder="" autofocus>
+  <button id="login-btn">Войти</button>
+  <div id="login-error"></div>
+</div>
+
+<div id="app">
+  <header class="header">
+    <div class="header-left">
+      <div class="logo" id="logoBtn">
+        <i class="fas fa-comment-dots"></i> /main
+        <span class="version-badge">v2.0 RT</span>
+      </div>
+      <div class="tabs">
+        <span class="tab active" data-tab="home">Главная</span>
+        <span class="tab" data-tab="messenger">Мессенджер</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <button class="icon-btn" id="themeToggle" title="Тема"><i class="fas fa-sun"></i></button>
+      <div class="profile-icon" id="profileIcon" title="Профиль"><i class="fas fa-user"></i></div>
+      <button class="icon-btn" id="logoutBtn" title="Выход"><i class="fas fa-sign-out-alt"></i></button>
+    </div>
+  </header>
+
+  <div class="main-layout" id="homeTab">
+    <div class="home-tab active">
+      <h2>Добро пожаловать в /main</h2>
+      <p style="color:var(--accent);">Современный мессенджер с групповыми чатами и реакциями. Теперь в реальном времени через Firebase.</p>
+    </div>
+  </div>
+
+  <div class="main-layout" id="messengerTab" style="display:none;">
+    <div class="contacts-panel">
+      <div class="search-bar"><i class="fas fa-search"></i><input type="text" id="searchInput" placeholder="Поиск чатов..."></div>
+      <div class="new-chat-btn" id="newChatBtn"><i class="fas fa-plus"></i> Новый чат</div>
+      <div class="create-group-btn" id="createGroupBtn"><i class="fas fa-users"></i> Создать группу</div>
+      <div class="contact-list" id="contactList"></div>
+    </div>
+    <div class="chat-panel">
+      <div class="chat-header" id="chatHeader"><span>Выберите собеседника или группу</span></div>
+      <div class="chat-messages" id="chatMessages"><div class="empty-chat">Нажмите на чат, чтобы начать общение</div></div>
+      <div class="chat-input-area" id="chatInputArea" style="display:none;">
+        <input type="text" id="messageInput" placeholder="Введите сообщение..." maxlength="500">
+        <button id="sendBtn"><i class="fas fa-paper-plane"></i></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Модальные окна -->
+<div class="modal-overlay" id="adminModal"><div class="modal"><button class="close-btn" id="closeAdminModal">&times;</button><h3>Управление доступом</h3><div class="action-row" id="adminActions"></div></div></div>
+<div class="modal-overlay" id="grantModal"><div class="modal"><button class="close-btn" id="closeGrantModal">&times;</button><h3>Выдать доступ</h3><label>Юзернейм</label><input type="text" id="newUsername"><label>Имя</label><input type="text" id="newFirstName"><label>Фамилия</label><input type="text" id="newLastName"><div id="generatedKeyArea"></div><button class="btn-primary" id="addUserBtn">Добавить</button></div></div>
+<div class="modal-overlay" id="revokeModal"><div class="modal"><button class="close-btn" id="closeRevokeModal">&times;</button><h3>Удалить доступ</h3><select id="revokeSelect"></select><button class="btn-primary danger" id="confirmRevokeBtn">Удалить</button></div></div>
+<div class="modal-overlay" id="editModal"><div class="modal"><button class="close-btn" id="closeEditModal">&times;</button><h3>Изменить данные</h3><select id="editSelect"></select><label>Имя</label><input type="text" id="editFirstName"><label>Фамилия</label><input type="text" id="editLastName"><button class="btn-primary" id="saveEditBtn">Сохранить</button></div></div>
+<div class="modal-overlay" id="keysModal"><div class="modal"><button class="close-btn" id="closeKeysModal">&times;</button><h3>Ключи пользователей</h3><div id="keysList"></div></div></div>
+<div class="modal-overlay" id="profileModal"><div class="modal"><button class="close-btn" id="closeProfileModal">&times;</button><h3>Профиль</h3><div id="profileContent"></div></div></div>
+<div class="modal-overlay" id="newChatModal"><div class="modal"><button class="close-btn" id="closeNewChatModal">&times;</button><h3>Новый чат</h3><input type="text" id="newChatSearch" placeholder="Поиск по юзернейму..."><div id="newChatResults" style="margin-top:12px;"></div></div></div>
+<div class="modal-overlay" id="deleteMsgModal"><div class="modal"><button class="close-btn" id="closeDeleteMsgModal">&times;</button><h3>Удалить сообщение?</h3><button class="btn-primary danger" id="confirmDeleteMsgBtn">Удалить</button></div></div>
+<div class="modal-overlay" id="createGroupModal"><div class="modal"><button class="close-btn" id="closeCreateGroupModal">&times;</button><h3>Создать группу</h3><label>Название</label><input type="text" id="groupName"><label>Участники</label><div id="groupParticipantsCheckboxes"></div><button class="btn-primary" id="confirmCreateGroupBtn">Создать</button></div></div>
+<div class="modal-overlay" id="groupManageModal"><div class="modal"><button class="close-btn" id="closeGroupManageModal">&times;</button><h3>Управление группой</h3><div id="groupManageContent"></div></div></div>
+<div class="modal-overlay" id="statsModal"><div class="modal"><button class="close-btn" id="closeStatsModal">&times;</button><h3>Статистика</h3><div id="statsContent"></div></div></div>
+<div class="modal-overlay" id="logsModal"><div class="modal"><button class="close-btn" id="closeLogsModal">&times;</button><h3>Логи</h3><div id="logsContent" style="max-height:400px; overflow-y:auto;"></div></div></div>
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+  (function() {
+    // ---------- ВАША КОНФИГУРАЦИЯ FIREBASE УЖЕ ВСТАВЛЕНА ----------
+    const firebaseConfig = {
+      apiKey: "AIzaSyC3F6P8NZZixtij8_YRaryyxgZs27Mb0yo",
+      projectId: "my-main-messenger",
+      appId: "1:790427279691:web:d5994697952b224503c8ce",
+      databaseURL: "https://my-main-messenger-default-rtdb.europe-west1.firebasedatabase.app"
+    };
+    // -------------------------------------------------------------
+
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.database();
+
+    const ADMIN_KEY = 'a7t4-9k2m-6n8p-q5r3';
+    const EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '😡'];
+
+    let currentUser = null;
+    let selectedChat = null;
+    let deleteMsgTarget = null;
+    let darkMode = true;
+    let usersCache = {};
+    let groupsCache = [];
+    let unsubscribeMessages = null;
+    let allDialogsCache = new Map(); // для мгновенного отображения списка чатов
+
+    // === УТИЛИТЫ ===
+    function showToast(text) {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = 'toast';
+      toast.textContent = text;
+      container.appendChild(toast);
+      requestAnimationFrame(() => toast.classList.add('show'));
+      setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 300); }, 2500);
+    }
+
+    function generateKey() {
+      const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+      const block = () => Array.from({length:4}, () => chars[Math.floor(Math.random()*chars.length)]).join('');
+      return `${block()}-${block()}-${block()}-${block()}`;
+    }
+
+    function getChatId(type, id1, id2) {
+      if (type === 'group') return `group_${id1}`;
+      const ids = [id1, id2].sort((a,b)=>a-b);
+      return `${ids[0]}-${ids[1]}`;
+    }
+
+    function getUserById(id) {
+      return usersCache[id] || null;
+    }
+
+    function addLog(action, details) {
+      if (!currentUser || currentUser.key !== ADMIN_KEY) return;
+      db.ref('logs').push({
+        time: new Date().toLocaleString(),
+        user: currentUser.username,
+        action,
+        details
+      });
+    }
+
+    // === ЗАГРУЗКА ДАННЫХ ===
+    function loadUsersAndGroups(callback) {
+      db.ref('users').on('value', snapshot => {
+        usersCache = snapshot.val() || {};
+        db.ref('groups').on('value', gSnap => {
+          groupsCache = [];
+          const gObj = gSnap.val() || {};
+          for (let key in gObj) groupsCache.push({ id: key, ...gObj[key] });
+          if (callback) callback();
+        });
+      });
+      // Также слушаем все сообщения для обновления списка диалогов в реальном времени
+      db.ref('messages').on('value', () => {
+        if (currentUser) refreshDialogsCache().then(() => renderChatList());
+      });
+    }
+
+    async function refreshDialogsCache() {
+      allDialogsCache.clear();
+      const msgsSnap = await db.ref('messages').once('value');
+      const allMessages = msgsSnap.val() || {};
+      for (let chatId in allMessages) {
+        if (!Array.isArray(allMessages[chatId]) || allMessages[chatId].length === 0) continue;
+        if (chatId.startsWith('group_')) {
+          const gid = chatId.split('_')[1];
+          const group = groupsCache.find(g => g.id === gid);
+          if (group && group.participants.includes(currentUser.id)) {
+            allDialogsCache.set(chatId, { type: 'group', id: gid, name: group.name });
+          }
+        } else {
+          const ids = chatId.split('-').map(Number);
+          if (ids.includes(currentUser.id)) {
+            const otherId = ids[0] === currentUser.id ? ids[1] : ids[0];
+            const u = getUserById(otherId);
+            if (u) {
+              allDialogsCache.set(`user_${otherId}`, { type: 'user', id: otherId, name: `${u.firstName} ${u.lastName}` });
+            }
+          }
+        }
+      }
+    }
+
+    // === СПИСОК ЧАТОВ ===
+    async function renderChatList(filter = '') {
+      if (!currentUser) return;
+      await refreshDialogsCache();
+      const container = document.getElementById('contactList');
+      let dialogs = [...allDialogsCache.values()];
+      if (filter) {
+        const s = filter.toLowerCase();
+        dialogs = dialogs.filter(d => d.name.toLowerCase().includes(s));
+      }
+      if (dialogs.length === 0) {
+        container.innerHTML = '<div style="padding:20px;color:var(--accent);text-align:center;">Нет чатов</div>';
+        return;
+      }
+      container.innerHTML = dialogs.map(d => {
+        let avatar = '', name = d.name, sub = '', badge = '';
+        if (d.type === 'user') {
+          const u = getUserById(d.id);
+          if (!u) return '';
+          avatar = (u.firstName[0]||'') + (u.lastName[0]||'');
+          sub = `@${u.username}`;
+          badge = u.group || '';
+        } else {
+          avatar = d.name[0]?.toUpperCase() || 'G';
+          sub = 'Группа';
+          const g = groupsCache.find(x => x.id === d.id);
+          badge = g ? `${g.participants.length} уч.` : '';
+        }
+        const active = selectedChat && selectedChat.type === d.type && selectedChat.id === d.id ? 'active' : '';
+        return `<div class="contact-item ${active}" data-type="${d.type}" data-id="${d.id}">
+          <div class="avatar">${avatar}</div>
+          <div class="contact-info"><div class="contact-name">${name}</div><div class="contact-username">${sub}</div></div>
+          <span class="contact-badge">${badge}</span>
+          <button class="delete-chat-btn" data-type="${d.type}" data-id="${d.id}"><i class="fas fa-trash-alt"></i></button>
+        </div>`;
+      }).join('');
+      container.querySelectorAll('.contact-item').forEach(el => {
+        el.addEventListener('click', (e) => {
+          if (e.target.closest('.delete-chat-btn')) return;
+          selectChat({ type: el.dataset.type, id: el.dataset.id });
+        });
+      });
+      container.querySelectorAll('.delete-chat-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (confirm('Удалить всю переписку в этом чате?')) {
+            deleteChat({ type: btn.dataset.type, id: btn.dataset.id });
+          }
+        });
+      });
+    }
+
+    // === ВЫБОР ЧАТА ===
+    function selectChat(chat) {
+      if (unsubscribeMessages) { unsubscribeMessages(); unsubscribeMessages = null; }
+      selectedChat = chat;
+      renderChatList(document.getElementById('searchInput').value);
+      const header = document.getElementById('chatHeader');
+      if (chat.type === 'user') {
+        const u = getUserById(chat.id);
+        if (u) {
+          const initials = (u.firstName[0]||'') + (u.lastName[0]||'');
+          header.innerHTML = `<div class="chat-user-avatar">${initials}</div><span>${u.firstName} ${u.lastName} (@${u.username})</span>`;
+        }
+      } else {
+        const g = groupsCache.find(x => x.id === chat.id);
+        if (g) {
+          header.innerHTML = `<div class="chat-user-avatar">${g.name[0]}</div><span>${g.name} (группа)</span>`;
+          if (g.creator !== currentUser.id) {
+            header.innerHTML += `<button class="icon-btn danger" id="groupLeaveBtn" style="margin-left:auto;"><i class="fas fa-sign-out-alt"></i></button>`;
+          }
+          header.innerHTML += `<button class="icon-btn" id="groupManageBtn" style="margin-left:4px;"><i class="fas fa-cog"></i></button>`;
+        }
+      }
+      document.getElementById('chatInputArea').style.display = 'flex';
+      subscribeToChatMessages(chat);
+      document.getElementById('messageInput').focus();
+      setTimeout(() => {
+        document.getElementById('groupLeaveBtn')?.addEventListener('click', () => leaveGroup(chat.id));
+        document.getElementById('groupManageBtn')?.addEventListener('click', () => openGroupManage(chat.id));
+      }, 0);
+    }
+
+    function subscribeToChatMessages(chat) {
+      const chatId = chat.type === 'group' ? `group_${chat.id}` : getChatId('user', currentUser.id, chat.id);
+      const chatRef = db.ref(`messages/${chatId}`);
+      unsubscribeMessages = chatRef.on('value', snapshot => {
+        const msgs = snapshot.val() || [];
+        renderChatMessages(msgs, chatId);
+      });
+    }
+
+    function renderChatMessages(msgs, chatId) {
+      const container = document.getElementById('chatMessages');
+      if (!selectedChat) { container.innerHTML = '<div class="empty-chat">Выберите чат</div>'; return; }
+      if (!Array.isArray(msgs) || msgs.length === 0) {
+        container.innerHTML = '<div class="empty-chat">Нет сообщений</div>';
+        return;
+      }
+      container.innerHTML = msgs.map((msg, i) => {
+        if (msg.system) {
+          return `<div class="message system">${msg.text}<div class="msg-time">${msg.time}</div></div>`;
+        }
+        const isMine = msg.from === currentUser.id;
+        return `<div class="message ${isMine ? 'mine' : ''}" data-index="${i}">
+          ${msg.text}
+          <div class="msg-time">${msg.time}</div>
+          ${renderReactions(msg, chatId, i)}
+          <div style="position:relative; display:inline-block; margin-left:4px;">
+            <button class="add-reaction-btn" data-chat="${chatId}" data-index="${i}">+</button>
+            <div class="emoji-picker" id="picker-${i}">
+              ${EMOJIS.map(e => `<button data-emoji="${e}">${e}</button>`).join('')}
+            </div>
+          </div>
+        </div>`;
+      }).join('');
+      container.scrollTop = container.scrollHeight;
+      // Обработчики
+      container.querySelectorAll('.reaction-btn').forEach(btn => {
+        btn.addEventListener('click', () => toggleReaction(btn.dataset.chat, parseInt(btn.dataset.index), btn.dataset.emoji));
+      });
+      container.querySelectorAll('.add-reaction-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          document.getElementById(`picker-${btn.dataset.index}`).classList.toggle('show');
+        });
+      });
+      container.querySelectorAll('.emoji-picker button').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const picker = btn.closest('.emoji-picker');
+          const addBtn = picker.previousElementSibling;
+          toggleReaction(addBtn.dataset.chat, parseInt(addBtn.dataset.index), btn.dataset.emoji);
+          picker.classList.remove('show');
+        });
+      });
+      container.querySelectorAll('.message.mine').forEach(el => {
+        el.addEventListener('click', function(e) {
+          if (e.target.closest('.reaction-btn') || e.target.closest('.add-reaction-btn') || e.target.closest('.emoji-picker')) return;
+          deleteMsgTarget = { chat: selectedChat, index: parseInt(this.dataset.index) };
+          document.getElementById('deleteMsgModal').classList.add('show');
+        });
+      });
+    }
+
+    async function toggleReaction(chatId, msgIndex, emoji) {
+      const ref = db.ref(`messages/${chatId}/${msgIndex}/reactions/${emoji}`);
+      const snap = await ref.once('value');
+      let users = snap.val() || [];
+      const idx = users.indexOf(currentUser.id);
+      if (idx > -1) users.splice(idx, 1);
+      else users.push(currentUser.id);
+      if (users.length === 0) await ref.remove();
+      else await ref.set(users);
+    }
+
+    function renderReactions(msg, chatId, i) {
+      if (!msg.reactions || Object.keys(msg.reactions).length === 0) return '';
+      return `<div class="reactions">${Object.entries(msg.reactions).map(([emoji, users]) => {
+        const active = (users || []).includes(currentUser.id) ? 'active' : '';
+        return `<button class="reaction-btn ${active}" data-emoji="${emoji}" data-chat="${chatId}" data-index="${i}">${emoji} ${(users||[]).length}</button>`;
+      }).join('')}</div>`;
+    }
+
+    // === ОТПРАВКА СООБЩЕНИЙ ===
+    async function sendMessage(chat, text, system = false) {
+      if (!text.trim() && !system) return;
+      const chatId = chat.type === 'group' ? `group_${chat.id}` : getChatId('user', currentUser.id, chat.id);
+      const newMsg = {
+        from: system ? null : currentUser.id,
+        text: system ? text : text.trim(),
+        time: new Date().toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' }),
+        system: system || false,
+        reactions: {}
+      };
+      await db.ref(`messages/${chatId}`).push(newMsg);
+    }
+
+    function sendMessageUI() {
+      const input = document.getElementById('messageInput');
+      const text = input.value.trim();
+      if (!text || !selectedChat) return;
+      sendMessage(selectedChat, text);
+      input.value = '';
+      input.focus();
+    }
+
+    // === УДАЛЕНИЕ СООБЩЕНИЯ ===
+    async function deleteMessage(chat, index) {
+      const chatId = chat.type === 'group' ? `group_${chat.id}` : getChatId('user', currentUser.id, chat.id);
+      const ref = db.ref(`messages/${chatId}`);
+      const snap = await ref.once('value');
+      const msgs = snap.val() || [];
+      if (msgs[index] && msgs[index].from === currentUser.id) {
+        msgs.splice(index, 1);
+        await ref.set(msgs);
+        addLog('Удаление сообщения', chatId);
+      }
+    }
+
+    async function deleteChat(chat) {
+      const chatId = chat.type === 'group' ? `group_${chat.id}` : getChatId('user', currentUser.id, chat.id);
+      await db.ref(`messages/${chatId}`).remove();
+      addLog('Удаление чата', chatId);
+      if (selectedChat && selectedChat.type === chat.type && selectedChat.id === chat.id) {
+        selectedChat = null;
+        document.getElementById('chatHeader').innerHTML = '<span>Выберите собеседника или группу</span>';
+        document.getElementById('chatMessages').innerHTML = '<div class="empty-chat">Нажмите на чат, чтобы начать общение</div>';
+        document.getElementById('chatInputArea').style.display = 'none';
+        if (unsubscribeMessages) { unsubscribeMessages(); unsubscribeMessages = null; }
+      }
+      showToast('Чат удалён');
+    }
+
+    // === ГРУППЫ ===
+    async function createGroup(name, participantIds) {
+      const newGroupRef = db.ref('groups').push();
+      const group = {
+        id: newGroupRef.key,
+        name,
+        creator: currentUser.id,
+        participants: [currentUser.id, ...participantIds.filter(id => id !== currentUser.id)],
+        createdAt: new Date().toISOString()
+      };
+      await newGroupRef.set(group);
+      sendMessage({ type: 'group', id: newGroupRef.key }, `${currentUser.firstName} ${currentUser.lastName} создал(а) группу`, true);
+      addLog('Создание группы', name);
+      return group;
+    }
+
+    async function leaveGroup(groupId) {
+      const group = groupsCache.find(g => g.id === groupId);
+      if (!group) return;
+      if (group.creator === currentUser.id) { showToast('Создатель не может выйти'); return; }
+      if (!confirm('Выйти из группы?')) return;
+      group.participants = group.participants.filter(id => id !== currentUser.id);
+      await db.ref(`groups/${groupId}`).update({ participants: group.participants });
+      sendMessage({ type: 'group', id: groupId }, `${currentUser.firstName} ${currentUser.lastName} покинул группу`, true);
+      if (selectedChat && selectedChat.type === 'group' && selectedChat.id === groupId) {
+        selectedChat = null;
+        document.getElementById('chatHeader').innerHTML = '<span>Выберите собеседника или группу</span>';
+        document.getElementById('chatMessages').innerHTML = '<div class="empty-chat">Нажмите на чат, чтобы начать общение</div>';
+        document.getElementById('chatInputArea').style.display = 'none';
+        if (unsubscribeMessages) { unsubscribeMessages(); unsubscribeMessages = null; }
+      }
+    }
+
+    function openGroupManage(groupId) {
+      const group = groupsCache.find(g => g.id === groupId);
+      if (!group) return;
+      const participants = group.participants.map(id => getUserById(id)).filter(Boolean);
+      const nonParticipants = Object.values(usersCache).filter(u => u.id !== currentUser.id && !group.participants.includes(u.id));
+      const content = document.getElementById('groupManageContent');
+      content.innerHTML = `
+        <p><strong>Участники:</strong></p>
+        ${participants.map(p => `<div style="display:flex;justify-content:space-between;padding:4px 0;">${p.firstName} ${p.lastName} (@${p.username}) ${p.id !== group.creator ? '<button class="copy-key-btn remove-user-btn" data-uid="'+p.id+'">Удалить</button>' : '(создатель)'}</div>`).join('')}
+        <p style="margin-top:16px;"><strong>Добавить участников:</strong></p>
+        ${nonParticipants.map(p => `<div><label><input type="checkbox" value="${p.id}" class="add-user-check"> ${p.firstName} ${p.lastName} (@${p.username})</label></div>`).join('')}
+        <button class="btn-primary" id="saveGroupManageBtn">Сохранить</button>
+      `;
+      document.getElementById('groupManageModal').classList.add('show');
+      document.querySelectorAll('.remove-user-btn').forEach(btn => {
+        btn.addEventListener('click', () => removeUserFromGroup(groupId, parseInt(btn.dataset.uid)));
+      });
+      document.getElementById('saveGroupManageBtn').addEventListener('click', async () => {
+        const checks = document.querySelectorAll('.add-user-check:checked');
+        for (let cb of checks) {
+          await addUserToGroup(groupId, parseInt(cb.value));
+        }
+        document.getElementById('groupManageModal').classList.remove('show');
+      });
+    }
+
+    async function addUserToGroup(groupId, userId) {
+      const group = groupsCache.find(g => g.id === groupId);
+      if (!group || group.participants.includes(userId)) return;
+      group.participants.push(userId);
+      await db.ref(`groups/${groupId}`).update({ participants: group.participants });
+      const u = getUserById(userId);
+      if (u) sendMessage({ type: 'group', id: groupId }, `${u.firstName} ${u.lastName} присоединился к группе`, true);
+    }
+
+    async function removeUserFromGroup(groupId, userId) {
+      const group = groupsCache.find(g => g.id === groupId);
+      if (!group || userId === group.creator) return;
+      group.participants = group.participants.filter(id => id !== userId);
+      await db.ref(`groups/${groupId}`).update({ participants: group.participants });
+      const u = getUserById(userId);
+      if (u) sendMessage({ type: 'group', id: groupId }, `${u.firstName} ${u.lastName} покинул группу`, true);
+    }
+
+    // === АДМИН-ПАНЕЛЬ ===
+    document.getElementById('logoBtn').addEventListener('click', () => {
+      if (currentUser.key !== ADMIN_KEY) return;
+      document.getElementById('adminActions').innerHTML = `
+        <button id="grantAccessBtn">Выдать доступ</button>
+        <button id="revokeAccessBtn" class="danger">Удалить доступ</button>
+        <button id="editUserBtn">Изменить данные</button>
+        <button id="viewKeysBtn">Ключи пользователей</button>
+        <button id="statsBtn">Статистика</button>
+        <button id="logsBtn">Логи</button>
+        <button id="groupsAdminBtn">Группы (каналы)</button>
+        <button id="resetDataBtn" class="danger">Сбросить все данные</button>
+      `;
+      document.getElementById('adminModal').classList.add('show');
+      document.getElementById('grantAccessBtn').onclick = () => { hideAllModals(); openGrantModal(); };
+      document.getElementById('revokeAccessBtn').onclick = () => { hideAllModals(); openRevokeModal(); };
+      document.getElementById('editUserBtn').onclick = () => { hideAllModals(); openEditModal(); };
+      document.getElementById('viewKeysBtn').onclick = () => { hideAllModals(); openKeysModal(); };
+      document.getElementById('statsBtn').onclick = () => { hideAllModals(); openStatsModal(); };
+      document.getElementById('logsBtn').onclick = () => { hideAllModals(); openLogsModal(); };
+      document.getElementById('groupsAdminBtn').onclick = () => { hideAllModals(); openGroupsAdminModal(); };
+      document.getElementById('resetDataBtn').onclick = resetAllData;
+    });
+
+    function openGrantModal() {
+      document.getElementById('newUsername').value = '';
+      document.getElementById('newFirstName').value = '';
+      document.getElementById('newLastName').value = '';
+      document.getElementById('generatedKeyArea').innerHTML = '';
+      document.getElementById('grantModal').classList.add('show');
+    }
+
+    document.getElementById('addUserBtn').addEventListener('click', async () => {
+      const username = document.getElementById('newUsername').value.trim();
+      const firstName = document.getElementById('newFirstName').value.trim();
+      const lastName = document.getElementById('newLastName').value.trim();
+      if (!username || !firstName || !lastName) return showToast('Заполните все поля');
+      const exists = Object.values(usersCache).some(u => u.username.toLowerCase() === username.toLowerCase());
+      if (exists) return showToast('Юзернейм занят');
+      const key = generateKey();
+      const newUserRef = db.ref('users').push();
+      const userData = {
+        id: newUserRef.key,
+        username,
+        firstName,
+        lastName,
+        group: 'базовый',
+        key
+      };
+      await newUserRef.set(userData);
+      await db.ref(`keys/${key}`).set(newUserRef.key);
+      addLog('Выдача доступа', username);
+      document.getElementById('generatedKeyArea').innerHTML = `
+        <div class="generated-key-card">
+          <div class="key-value">${key}</div>
+          <button class="copy-btn" id="copyKeyBtn"><i class="fas fa-copy"></i> Копировать ключ</button>
+        </div>
+      `;
+      document.getElementById('copyKeyBtn').addEventListener('click', () => {
+        navigator.clipboard.writeText(key).then(() => showToast('Ключ скопирован'));
+      });
+    });
+
+    function openRevokeModal() {
+      const select = document.getElementById('revokeSelect');
+      select.innerHTML = Object.values(usersCache)
+        .filter(u => u.id !== currentUser.id)
+        .map(u => `<option value="${u.id}">${u.username} (${u.firstName} ${u.lastName})</option>`).join('');
+      document.getElementById('revokeModal').classList.add('show');
+    }
+
+    document.getElementById('confirmRevokeBtn').addEventListener('click', async () => {
+      const uid = document.getElementById('revokeSelect').value;
+      if (!uid) return;
+      if (!confirm('Удалить пользователя навсегда?')) return;
+      const user = usersCache[uid];
+      if (user) {
+        await db.ref(`users/${uid}`).remove();
+        await db.ref(`keys/${user.key}`).remove();
+        // удалить сообщения? для простоты не трогаем, или можно пройтись
+      }
+      addLog('Удаление доступа', user?.username);
+      document.getElementById('revokeModal').classList.remove('show');
+      showToast('Пользователь удалён');
+    });
+
+    function openEditModal() {
+      const select = document.getElementById('editSelect');
+      select.innerHTML = Object.values(usersCache)
+        .filter(u => u.id !== currentUser.id)
+        .map(u => `<option value="${u.id}">${u.username}</option>`).join('');
+      document.getElementById('editModal').classList.add('show');
+      select.dispatchEvent(new Event('change'));
+    }
+
+    document.getElementById('editSelect').addEventListener('change', function() {
+      const u = usersCache[this.value];
+      if (u) {
+        document.getElementById('editFirstName').value = u.firstName;
+        document.getElementById('editLastName').value = u.lastName;
+      }
+    });
+
+    document.getElementById('saveEditBtn').addEventListener('click', async () => {
+      const uid = document.getElementById('editSelect').value;
+      if (!uid) return;
+      const newFirst = document.getElementById('editFirstName').value.trim();
+      const newLast = document.getElementById('editLastName').value.trim();
+      await db.ref(`users/${uid}`).update({ firstName: newFirst, lastName: newLast });
+      addLog('Изменение данных', usersCache[uid]?.username);
+      document.getElementById('editModal').classList.remove('show');
+      showToast('Данные обновлены');
+    });
+
+    function openKeysModal() {
+      const container = document.getElementById('keysList');
+      container.innerHTML = Object.values(usersCache)
+        .filter(u => u.id !== currentUser.id)
+        .map(u => `
+          <div style="margin-bottom:8px;"><strong>${u.firstName} ${u.lastName}</strong> (@${u.username})
+          <span style="font-family:monospace;">${u.key}</span>
+          <button class="copy-key-btn" data-key="${u.key}"><i class="fas fa-copy"></i></button></div>`).join('');
+      document.querySelectorAll('#keysList .copy-key-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          navigator.clipboard.writeText(b.dataset.key).then(() => showToast('Ключ скопирован'));
+        });
+      });
+      document.getElementById('keysModal').classList.add('show');
+    }
+
+    function openStatsModal() {
+      const content = document.getElementById('statsContent');
+      const userCount = Object.keys(usersCache).length;
+      db.ref('messages').once('value').then(snap => {
+        const msgs = snap.val() || {};
+        let msgCount = 0;
+        for (let k in msgs) msgCount += msgs[k] ? msgs[k].length : 0;
+        content.innerHTML = `<p>Пользователей: ${userCount}</p><p>Сообщений: ${msgCount}</p><p>Групп: ${groupsCache.length}</p>`;
+      });
+      document.getElementById('statsModal').classList.add('show');
+    }
+
+    function openLogsModal() {
+      const content = document.getElementById('logsContent');
+      db.ref('logs').once('value').then(snap => {
+        const logs = snap.val() || {};
+        const arr = Object.values(logs).reverse();
+        content.innerHTML = arr.length ? arr.map(l => `<p><strong>${l.time}</strong> [${l.user}] ${l.action}: ${l.details}</p>`).join('') : '<p>Логов нет</p>';
+      });
+      document.getElementById('logsModal').classList.add('show');
+    }
+
+    function openGroupsAdminModal() {
+      const modal = document.createElement('div'); modal.className = 'modal-overlay show';
+      modal.innerHTML = `<div class="modal"><button class="close-btn">&times;</button><h3>Все группы</h3><div>${groupsCache.map(g => `<div style="display:flex;justify-content:space-between;padding:6px 0;">${g.name} (${g.participants.length} уч.) <button class="copy-key-btn danger delete-group-btn" data-gid="${g.id}">Удалить</button></div>`).join('') || 'Нет групп'}</div></div>`;
+      document.body.appendChild(modal);
+      modal.querySelector('.close-btn').addEventListener('click', () => modal.remove());
+      modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
+      modal.querySelectorAll('.delete-group-btn').forEach(b => b.addEventListener('click', async function() {
+        if (!confirm('Удалить группу навсегда?')) return;
+        await db.ref(`groups/${this.dataset.gid}`).remove();
+        await db.ref(`messages/group_${this.dataset.gid}`).remove();
+        modal.remove();
+        showToast('Группа удалена');
+      }));
+    }
+
+    async function resetAllData() {
+      if (!confirm('Удалить ВСЕ данные безвозвратно?')) return;
+      await db.ref('/').remove();
+      // Пересоздать CEO
+      await db.ref('ceo_uid').set(null);
+      location.reload();
+    }
+
+    // === НОВЫЙ ЧАТ ===
+    document.getElementById('newChatBtn').addEventListener('click', () => {
+      document.getElementById('newChatSearch').value = '';
+      renderNewChatResults('');
+      document.getElementById('newChatModal').classList.add('show');
+    });
+
+    document.getElementById('newChatSearch').addEventListener('input', function() {
+      renderNewChatResults(this.value.trim().toLowerCase());
+    });
+
+    function renderNewChatResults(filter = '') {
+      const list = Object.values(usersCache).filter(u => u.id !== currentUser.id && (filter === '' || u.username.toLowerCase().includes(filter)));
+      document.getElementById('newChatResults').innerHTML = list.map(u => `
+        <div class="contact-item" data-uid="${u.id}">
+          <div class="avatar">${(u.firstName[0]||'')+(u.lastName[0]||'')}</div>
+          <div class="contact-info"><div class="contact-name">${u.firstName} ${u.lastName}</div><div class="contact-username">@${u.username}</div></div>
+        </div>`).join('');
+      document.querySelectorAll('#newChatResults .contact-item').forEach(el => {
+        el.addEventListener('click', () => {
+          document.getElementById('newChatModal').classList.remove('show');
+          switchTab('messenger');
+          selectChat({ type: 'user', id: el.dataset.uid });
+        });
+      });
+    }
+
+    // === СОЗДАНИЕ ГРУППЫ ===
+    document.getElementById('createGroupBtn').addEventListener('click', () => {
+      document.getElementById('groupName').value = '';
+      document.getElementById('groupParticipantsCheckboxes').innerHTML = Object.values(usersCache)
+        .filter(u => u.id !== currentUser.id)
+        .map(u => `<div><label><input type="checkbox" value="${u.id}"> ${u.firstName} ${u.lastName} (@${u.username})</label></div>`).join('');
+      document.getElementById('createGroupModal').classList.add('show');
+    });
+
+    document.getElementById('confirmCreateGroupBtn').addEventListener('click', async () => {
+      const name = document.getElementById('groupName').value.trim();
+      if (!name) return showToast('Введите название');
+      const selected = [...document.querySelectorAll('#groupParticipantsCheckboxes input:checked')].map(cb => cb.value);
+      const group = await createGroup(name, selected);
+      document.getElementById('createGroupModal').classList.remove('show');
+      switchTab('messenger');
+      selectChat({ type: 'group', id: group.id });
+      showToast('Группа создана');
+    });
+
+    // === ПРОФИЛЬ ===
+    document.getElementById('profileIcon').addEventListener('click', () => {
+      const content = document.getElementById('profileContent');
+      content.innerHTML = `
+        <p><strong>Имя:</strong> <span id="profileFirstName">${currentUser.firstName}</span></p>
+        <p><strong>Фамилия:</strong> <span id="profileLastName">${currentUser.lastName}</span></p>
+        <p><strong>Юзернейм:</strong> <span id="profileUsername">@${currentUser.username}</span></p>
+        <p><strong>Группа:</strong> ${currentUser.group}</p>
+        <p><strong>ID:</strong> ${currentUser.id}</p>
+        <button class="btn-primary" id="editProfileBtn">Редактировать</button>
+      `;
+      document.getElementById('profileModal').classList.add('show');
+      document.getElementById('editProfileBtn').addEventListener('click', () => {
+        content.innerHTML = `
+          <label>Имя</label><input type="text" id="editProfileFirstName" value="${currentUser.firstName}">
+          <label>Фамилия</label><input type="text" id="editProfileLastName" value="${currentUser.lastName}">
+          <label>Юзернейм</label><input type="text" id="editProfileUsername" value="${currentUser.username}">
+          <button class="btn-primary" id="saveProfileBtn">Сохранить</button>
+        `;
+        document.getElementById('saveProfileBtn').addEventListener('click', async () => {
+          const newFirst = document.getElementById('editProfileFirstName').value.trim();
+          const newLast = document.getElementById('editProfileLastName').value.trim();
+          const newUsername = document.getElementById('editProfileUsername').value.trim();
+          if (!newFirst || !newLast || !newUsername) return showToast('Заполните все поля');
+          const exists = Object.values(usersCache).some(u => u.username.toLowerCase() === newUsername.toLowerCase() && u.id !== currentUser.id);
+          if (exists) return showToast('Юзернейм занят');
+          await db.ref(`users/${currentUser.id}`).update({ firstName: newFirst, lastName: newLast, username: newUsername });
+          Object.assign(currentUser, { firstName: newFirst, lastName: newLast, username: newUsername });
+          addLog('Изменение профиля', currentUser.username);
+          document.getElementById('profileModal').classList.remove('show');
+          showToast('Профиль обновлён');
+        });
+      });
+    });
+
+    // === УДАЛЕНИЕ СООБЩЕНИЯ ===
+    document.getElementById('confirmDeleteMsgBtn').addEventListener('click', async () => {
+      if (!deleteMsgTarget) return;
+      await deleteMessage(deleteMsgTarget.chat, deleteMsgTarget.index);
+      deleteMsgTarget = null;
+      document.getElementById('deleteMsgModal').classList.remove('show');
+      showToast('Сообщение удалено');
+    });
+
+    // === ВХОД ===
+    document.getElementById('login-btn').addEventListener('click', async () => {
+      const key = document.getElementById('key-input').value.trim();
+      if (!key) return;
+      document.getElementById('login-error').textContent = '';
+      try {
+        await auth.signInAnonymously();
+        const uid = auth.currentUser.uid;
+        const keySnap = await db.ref(`keys/${key}`).once('value');
+        if (!keySnap.exists()) {
+          await auth.signOut();
+          document.getElementById('login-error').textContent = 'Неверный ключ';
+          return;
+        }
+        const userId = keySnap.val();
+        const userSnap = await db.ref(`users/${userId}`).once('value');
+        if (!userSnap.exists()) {
+          await auth.signOut();
+          document.getElementById('login-error').textContent = 'Пользователь не найден';
+          return;
+        }
+        currentUser = { id: userId, ...userSnap.val() };
+        await db.ref(`authorized/${uid}`).set(userId);
+        document.getElementById('login-screen').style.display = 'none';
+        document.getElementById('app').style.display = 'flex';
+        document.getElementById('logoBtn').classList.toggle('clickable', currentUser.key === ADMIN_KEY);
+        addLog('Вход', currentUser.username);
+        selectedChat = null;
+        switchTab('home');
+        loadUsersAndGroups(() => renderChatList());
+      } catch (err) {
+        console.error(err);
+        document.getElementById('login-error').textContent = 'Ошибка входа';
+        if (auth.currentUser) await auth.signOut();
+      }
+    });
+
+    document.getElementById('logoutBtn').addEventListener('click', async () => {
+      if (currentUser) {
+        addLog('Выход', currentUser.username);
+        const uid = auth.currentUser?.uid;
+        if (uid) await db.ref(`authorized/${uid}`).remove();
+      }
+      if (unsubscribeMessages) { unsubscribeMessages(); unsubscribeMessages = null; }
+      await auth.signOut();
+      currentUser = null;
+      selectedChat = null;
+      document.getElementById('app').style.display = 'none';
+      document.getElementById('login-screen').style.display = 'block';
+      document.getElementById('key-input').value = '';
+    });
+
+    // === ТЕМА ===
+    function applyTheme() {
+      document.documentElement.setAttribute('data-theme', darkMode ? 'dark' : 'light');
+      document.getElementById('themeToggle').innerHTML = darkMode ? '<i class="fas fa-sun"></i>' : '<i class="fas fa-moon"></i>';
+    }
+    document.getElementById('themeToggle').addEventListener('click', () => { darkMode = !darkMode; applyTheme(); });
+    applyTheme();
+
+    // === НАВИГАЦИЯ ===
+    function switchTab(tab) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelector(`.tab[data-tab="${tab}"]`).classList.add('active');
+      document.getElementById('homeTab').style.display = tab === 'home' ? 'block' : 'none';
+      document.getElementById('messengerTab').style.display = tab === 'messenger' ? 'flex' : 'none';
+    }
+    document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+
+    // === ПОИСК ===
+    document.getElementById('searchInput').addEventListener('input', e => renderChatList(e.target.value));
+
+    // === ЗАКРЫТИЕ МОДАЛОК ===
+    function hideAllModals() {
+      document.querySelectorAll('.modal-overlay').forEach(o => o.classList.remove('show'));
+    }
+    document.querySelectorAll('.modal-overlay .close-btn').forEach(b => b.addEventListener('click', () => b.closest('.modal-overlay').classList.remove('show')));
+    document.querySelectorAll('.modal-overlay').forEach(o => o.addEventListener('click', function(e) { if (e.target === o) o.classList.remove('show'); }));
+
+    document.getElementById('sendBtn').addEventListener('click', sendMessageUI);
+    document.getElementById('messageInput').addEventListener('keydown', e => { if (e.key==='Enter') { e.preventDefault(); sendMessageUI(); } });
+    document.getElementById('key-input').addEventListener('keydown', e => { if (e.key==='Enter') document.getElementById('login-btn').click(); });
+
+    document.getElementById('app').style.display = 'none';
+  })();
+</script>
+</body>
+</html>
