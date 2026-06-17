@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>/main v2.3 – RT Мессенджер (Полный фикс)</title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+  <title>/main v2.3.2 – RT Мессенджер (Полный фикс)</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
@@ -95,20 +95,23 @@
   </style>
 </head>
 <body>
+
+  <!-- Экран входа -->
   <div id="login-screen">
-    <h1>/main <span style="font-size:16px;">v2.3 RT</span></h1>
+    <h1>/main <span style="font-size:16px;">v2.3.2 RT</span></h1>
     <p>Введите ключ доступа</p>
     <input type="text" id="key-input" placeholder="" autofocus>
     <button id="login-btn">Войти</button>
     <div id="login-error"></div>
   </div>
 
+  <!-- Основное приложение -->
   <div id="app">
     <header class="header">
       <div class="header-left">
         <div class="logo" id="logoBtn">
           <i class="fas fa-comment-dots"></i> /main
-          <span class="version-badge">v2.3 RT</span>
+          <span class="version-badge">v2.3.2 RT</span>
         </div>
         <div class="tabs">
           <span class="tab active" data-tab="home">Главная</span>
@@ -125,7 +128,7 @@
     <div class="main-layout" id="homeTab">
       <div class="home-tab active">
         <h2>Добро пожаловать в /main</h2>
-        <p style="color:var(--accent);">Мессенджер работает. Сообщения и чаты отображаются корректно.</p>
+        <p style="color:var(--accent);">Мессенджер работает стабильно. Сообщения, чаты и группы полностью функциональны.</p>
       </div>
     </div>
 
@@ -147,7 +150,7 @@
     </div>
   </div>
 
-  <!-- Модальные окна без изменений -->
+  <!-- Модальные окна -->
   <div class="modal-overlay" id="adminModal"><div class="modal"><button class="close-btn" id="closeAdminModal">&times;</button><h3>Управление доступом</h3><div class="action-row" id="adminActions"></div></div></div>
   <div class="modal-overlay" id="grantModal"><div class="modal"><button class="close-btn" id="closeGrantModal">&times;</button><h3>Выдать доступ</h3><label>Юзернейм</label><input type="text" id="newUsername"><label>Имя</label><input type="text" id="newFirstName"><label>Фамилия</label><input type="text" id="newLastName"><div id="generatedKeyArea"></div><button class="btn-primary" id="addUserBtn">Добавить</button></div></div>
   <div class="modal-overlay" id="revokeModal"><div class="modal"><button class="close-btn" id="closeRevokeModal">&times;</button><h3>Удалить доступ</h3><select id="revokeSelect"></select><button class="btn-primary danger" id="confirmRevokeBtn">Удалить</button></div></div>
@@ -207,7 +210,7 @@
         db.ref('logs').push({ time: new Date().toLocaleString(), user: currentUser.username, action, details }).catch(()=>{});
       }
 
-      // 🔁 Преобразует объект сообщений из Firebase в массив с ключами
+      // Преобразование объекта сообщений в массив
       function messagesSnapshotToArray(snapshotVal) {
         if (!snapshotVal || typeof snapshotVal !== 'object') return [];
         return Object.entries(snapshotVal)
@@ -215,7 +218,7 @@
           .map(([key, msg]) => ({ key, ...msg }));
       }
 
-      // Загрузка пользователей и групп
+      // Загрузка пользователей и групп (слушатели)
       function loadUsersAndGroups(callback) {
         db.ref('users').on('value', snapshot => {
           usersCache = snapshot.val() || {};
@@ -326,8 +329,20 @@
         } else {
           let group = groupsCache.find(g => g.id === chat.id);
           if (!group) {
-            const snap = await db.ref(`groups/${chat.id}`).once('value');
-            group = snap.val() ? { id: chat.id, ...snap.val() } : null;
+            try {
+              const snap = await db.ref(`groups/${chat.id}`).once('value');
+              if (snap.exists()) {
+                group = { id: chat.id, ...snap.val() };
+              } else {
+                console.warn('Группа не найдена в базе');
+                showToast('Группа не найдена');
+                return;
+              }
+            } catch (e) {
+              console.error('Ошибка загрузки группы:', e);
+              showToast('Ошибка загрузки группы');
+              return;
+            }
           }
           if (group) {
             header.innerHTML = `<div class="chat-user-avatar">${group.name[0]}</div><span>${group.name} (группа)</span>`;
@@ -348,7 +363,7 @@
         }, 0);
       }
 
-      // Подписка на сообщения в реальном времени
+      // Подписка на сообщения
       function subscribeToChatMessages(chat) {
         const chatId = chat.type === 'group' ? `group_${chat.id}` : getChatId('user', currentUser.id, chat.id);
         const chatRef = db.ref(`messages/${chatId}`);
@@ -360,7 +375,7 @@
         });
       }
 
-      // Рендер сообщений (теперь всегда массив)
+      // Рендер сообщений
       function renderChatMessages(msgs, chatId) {
         const container = document.getElementById('chatMessages');
         if (!selectedChat) { container.innerHTML = '<div class="empty-chat">Выберите чат</div>'; return; }
@@ -405,7 +420,6 @@
             picker.classList.remove('show');
           });
         });
-        // Обработчик для удаления своих сообщений
         container.querySelectorAll('.message.mine').forEach(el => {
           el.addEventListener('click', function(e) {
             if (e.target.closest('.reaction-btn') || e.target.closest('.add-reaction-btn') || e.target.closest('.emoji-picker')) return;
@@ -415,7 +429,6 @@
         });
       }
 
-      // Реакции (по ключу сообщения)
       async function toggleReaction(chatId, msgKey, emoji) {
         const ref = db.ref(`messages/${chatId}/${msgKey}/reactions/${emoji}`);
         try {
@@ -465,7 +478,7 @@
         input.focus();
       }
 
-      // Удаление сообщения по ключу
+      // Удаление сообщения
       async function deleteMessage(chat, msgKey) {
         const chatId = chat.type === 'group' ? `group_${chat.id}` : getChatId('user', currentUser.id, chat.id);
         const msgRef = db.ref(`messages/${chatId}/${msgKey}`);
@@ -478,7 +491,7 @@
         } catch (e) { console.error(e); }
       }
 
-      // Удаление чата целиком
+      // Удаление чата
       async function deleteChat(chat) {
         const chatId = chat.type === 'group' ? `group_${chat.id}` : getChatId('user', currentUser.id, chat.id);
         try {
@@ -495,7 +508,7 @@
         } catch (e) { console.error(e); }
       }
 
-      // Группы (используют sendMessage, который пишет объект)
+      // Группы
       async function createGroup(name, participantIds) {
         try {
           const newGroupRef = db.ref('groups').push();
@@ -584,7 +597,7 @@
         } catch (e) { console.error(e); }
       }
 
-      // Админ-панель (полный функционал)
+      // Админ-панель
       document.getElementById('logoBtn').addEventListener('click', () => {
         if (currentUser.key !== ADMIN_KEY) return;
         document.getElementById('adminActions').innerHTML = `
@@ -761,9 +774,11 @@
         renderNewChatResults('');
         document.getElementById('newChatModal').classList.add('show');
       });
+
       document.getElementById('newChatSearch').addEventListener('input', function() {
         renderNewChatResults(this.value.trim().toLowerCase());
       });
+
       function renderNewChatResults(filter = '') {
         const list = Object.values(usersCache).filter(u => u.id !== currentUser.id && (filter === '' || u.username.toLowerCase().includes(filter)));
         document.getElementById('newChatResults').innerHTML = list.map(u => `
@@ -786,6 +801,7 @@
         document.getElementById('groupParticipantsCheckboxes').innerHTML = Object.values(usersCache).filter(u => u.id !== currentUser.id).map(u => `<div><label><input type="checkbox" value="${u.id}"> ${u.firstName} ${u.lastName} (@${u.username})</label></div>`).join('');
         document.getElementById('createGroupModal').classList.add('show');
       });
+
       document.getElementById('confirmCreateGroupBtn').addEventListener('click', async () => {
         const name = document.getElementById('groupName').value.trim();
         if (!name) return showToast('Введите название');
@@ -836,7 +852,7 @@
         });
       });
 
-      // Удаление сообщения (по ключу)
+      // Удаление сообщения
       document.getElementById('confirmDeleteMsgBtn').addEventListener('click', async () => {
         if (!deleteMsgTarget) return;
         await deleteMessage(deleteMsgTarget.chat, deleteMsgTarget.key);
@@ -845,7 +861,7 @@
         showToast('Сообщение удалено');
       });
 
-      // Вход/выход
+      // Вход
       document.getElementById('login-btn').addEventListener('click', async () => {
         const key = document.getElementById('key-input').value.trim();
         if (!key) return;
@@ -874,6 +890,7 @@
         }
       });
 
+      // Выход
       document.getElementById('logoutBtn').addEventListener('click', async () => {
         if (currentUser) {
           addLog('Выход', currentUser.username);
@@ -887,6 +904,8 @@
         document.getElementById('login-screen').style.display = 'block';
         document.getElementById('key-input').value = '';
       });
+
+      document.getElementById('key-input').addEventListener('keydown', e => { if (e.key==='Enter') document.getElementById('login-btn').click(); });
 
       // Тема
       function applyTheme() {
@@ -913,7 +932,6 @@
 
       document.getElementById('sendBtn').addEventListener('click', sendMessageUI);
       document.getElementById('messageInput').addEventListener('keydown', e => { if (e.key==='Enter') { e.preventDefault(); sendMessageUI(); } });
-      document.getElementById('key-input').addEventListener('keydown', e => { if (e.key==='Enter') document.getElementById('login-btn').click(); });
 
       document.getElementById('app').style.display = 'none';
     })();
